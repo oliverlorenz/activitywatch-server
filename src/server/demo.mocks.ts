@@ -53,6 +53,23 @@ const operations: Operation<NoteLibrary>[] = [
     run: (library: NoteLibrary, { id }) => library.find(id),
     defaultFields: ['id'],
   }),
+  // Registered after /notes/:id on purpose: the static path still has to win.
+  defineOperation({
+    name: 'notes_dump',
+    description: 'Free-form result',
+    method: 'get',
+    path: '/notes/dump',
+    access: 'read',
+    input: z.object({
+      size: z.coerce.number().int().default(1),
+      fail: z.coerce.number().int().optional(),
+    }),
+    run: async (_library: NoteLibrary, { size, fail }) => {
+      if (fail !== undefined) throw Object.assign(new Error('upstream'), { status: fail });
+      return await Promise.resolve({ blob: 'x'.repeat(size), nested: { a: 1 } });
+    },
+    defaultFields: '*',
+  }),
 ];
 
 export const demoService: ServiceDefinition<Credentials, NoteLibrary> = {

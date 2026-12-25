@@ -2,6 +2,7 @@ import type { OpenAPIV3 } from 'openapi-types';
 import { z } from 'zod';
 import {
   availableScopes,
+  describeDefaultFields,
   pathParameters,
   scopeFor,
   type Operation,
@@ -45,7 +46,7 @@ function operationObject<S>(
         in: 'query',
         required: false,
         schema: { type: 'string' },
-        description: `Comma-separated fields. Default: ${operation.defaultFields.join(',')}`,
+        description: `Comma-separated fields. Default: ${describeDefaultFields(operation.defaultFields)}`,
       },
       ...headers,
     ],

@@ -3,6 +3,9 @@ import type { z } from 'zod';
 export type Access = 'read' | 'write';
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
+/** `'*'` returns results of a free shape unchanged; use it only if no fields are known. */
+export type DefaultFields = readonly string[] | '*';
+
 /** One capability of the library. It is exposed as a REST route and as an MCP tool. */
 export type Operation<Service> = {
   /** MCP tool name, snake_case. */
@@ -13,7 +16,7 @@ export type Operation<Service> = {
   path: string;
   access: Access;
   input: z.ZodObject;
-  defaultFields: readonly string[];
+  defaultFields: DefaultFields;
   execute: (service: Service, rawInput: unknown) => Promise<object | undefined>;
 };
 
@@ -38,6 +41,24 @@ class InvalidInputError extends Error {
   public readonly status = 400;
 }
 
+/** Statuses of the library that describe the caller's request and are passed on. */
+const CALLER_STATUSES = [400, 404, 409, 422];
+
+/** E.g. an upstream 401 must not look like an invalid token of this server. */
+class UpstreamError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'Upstream request failed', { cause });
+    const status = (cause as { status?: number }).status ?? 502;
+    this.status = CALLER_STATUSES.includes(status) ? status : 502;
+  }
+
+  public readonly status: number;
+}
+
+export function describeDefaultFields(fields: DefaultFields): string {
+  return fields === '*' ? 'all' : fields.join(', ');
+}
+
 export function formatIssues(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
 }
@@ -56,7 +77,7 @@ export function defineOperation<
   access: Access;
   input: Input;
   run: (service: Service, input: z.output<Input>) => Promise<Result>;
-  defaultFields: readonly (keyof ItemOf<NonNullable<Result>> & string)[];
+  defaultFields: readonly (keyof ItemOf<NonNullable<Result>> & string)[] | '*';
 }): Operation<Service> {
   const { run, ...operation } = spec;
   return {
@@ -64,7 +85,11 @@ export function defineOperation<
     execute: async (service, rawInput): Promise<object | undefined> => {
       const parsed = spec.input.safeParse(rawInput);
       if (!parsed.success) throw new InvalidInputError(formatIssues(parsed.error));
-      return await run(service, parsed.data);
+      try {
+        return await run(service, parsed.data);
+      } catch (error) {
+        throw new UpstreamError(error);
+      }
     },
   };
 }

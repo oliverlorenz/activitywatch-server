@@ -72,7 +72,11 @@ describe.each(['', '/apps/demo'])('MCP endpoint with base path "%s"', (basePath)
 
     const { tools } = await reader.listTools();
 
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['notes_get', 'notes_list']);
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'notes_dump',
+      'notes_get',
+      'notes_list',
+    ]);
     await reader.close();
   });
 
@@ -91,6 +95,20 @@ describe.each(['', '/apps/demo'])('MCP endpoint with base path "%s"', (basePath)
     ]);
     expect(single.content).toEqual([{ type: 'text', text: '{"owner":"me"}' }]);
     expect(missing.isError).toBe(true);
+    await client.close();
+  });
+
+  it('refuses oversized responses and narrows free-form ones by fields', async () => {
+    const client = await connect(await issueToken(['demo:read'], demoCredentials));
+
+    const large = await client.callTool({ name: 'notes_dump', arguments: { size: 60_000 } });
+    const narrowed = await client.callTool({
+      name: 'notes_dump',
+      arguments: { size: 60_000, fields: ['nested'] },
+    });
+
+    expect(large.isError).toBe(true);
+    expect(narrowed.content).toEqual([{ type: 'text', text: '{"nested":{"a":1}}' }]);
     await client.close();
   });
 

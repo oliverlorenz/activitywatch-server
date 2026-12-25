@@ -3,8 +3,11 @@ import { createMcpHandler, McpServer, type AuthInfo } from '@modelcontextprotoco
 import type { Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';
 import { readAuth } from './auth/bearer.js';
-import { scopeFor, type ServiceDefinition } from './definition.js';
+import { describeDefaultFields, scopeFor, type ServiceDefinition } from './definition.js';
 import { toToolText } from './fields.js';
+
+/** Larger answers would flood the model's context window. */
+const MAX_RESPONSE_CHARS = 50_000;
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -34,7 +37,9 @@ function createServer<C extends Record<string, unknown>, S>(
           fields: z
             .array(z.string())
             .optional()
-            .describe(`Fields to return. Default: ${operation.defaultFields.join(', ')}`),
+            .describe(
+              `Fields to return. Default: ${describeDefaultFields(operation.defaultFields)}`,
+            ),
         }),
         annotations: { readOnlyHint: operation.access === 'read' },
       },
@@ -48,7 +53,15 @@ function createServer<C extends Record<string, unknown>, S>(
         const { fields, ...input } = args;
         const result = await operation.execute(definition.createService(credentials.data), input);
         if (result === undefined) return text('Not found', true);
-        return text(toToolText(result, fields as string[] | undefined, operation.defaultFields));
+        const answer = toToolText(result, fields as string[] | undefined, operation.defaultFields);
+        if (answer.length > MAX_RESPONSE_CHARS) {
+          return text(
+            `Response too large (${String(answer.length)} characters). Narrow it with fields, ` +
+              'a limit or a time range, or use the REST API.',
+            true,
+          );
+        }
+        return text(answer);
       },
     );
   }

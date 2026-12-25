@@ -41,7 +41,10 @@ delegates to the library.
 1. Read the `.d.ts` exports of the library and list every public method.
 2. `credentials.ts`: what the library needs to be constructed.
 3. `operations.ts`: one operation per public method.
-4. In `index.ts` use the library in `createService`, then delete `library.ts`.
+4. In `index.ts` use the library in `createService`, then delete `library.ts`, the
+   example tests in `service.test.ts` that no longer apply and the
+   `ignoreDependencies` entry in `knip.json`.
+5. Try it against a real instance of the service, not only against mocks.
 
 ### Operations
 
@@ -61,6 +64,13 @@ defineOperation({
 - `GET`/`DELETE` input comes from path and query, so use `z.coerce` for numbers.
   Input schemas must not change types with transforms (MCP parses twice).
 - `fields` is reserved: the framework adds it to every operation.
+- `run` must return an object or list. Wrap numbers and strings (`{ count }`), and
+  answer void methods with `{ ok: true }`; `undefined` means 404.
+- Results with a free shape (query results, settings, exports) use
+  `defaultFields: '*'`. Never use it where the fields are known.
+- Give lists a default `limit`. MCP refuses answers above 50 000 characters.
+- Errors of the library keep status 400, 404, 409 and 422, everything else is 502.
+- Reject ids like `.` or `..` if the library puts them into a URL path.
 - Use the library's `OrFail` variant where absence is an error, the base variant
   where it means "not found".
 

@@ -1,6 +1,36 @@
 # activitywatch-server
 
-REST API and MCP server for `@oliverlorenz/lib-activitywatch`.
+REST API and MCP server for [ActivityWatch](https://activitywatch.net/), built on
+[lib-activitywatch](https://github.com/oliverlorenz/lib-activitywatch).
+
+## Tools
+
+Each MCP tool is also a REST route below `/api/v1`, see `/docs`. Reading needs the
+scope `activitywatch:read`, everything that changes data `activitywatch:write`.
+
+| Area     | Read                                          | Write                                                                                                       |
+| -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Analysis | `activity_by_app`, `query_run`                |                                                                                                             |
+| Buckets  | `buckets_list`, `buckets_get`                 | `buckets_ensure`, `buckets_delete`                                                                          |
+| Events   | `events_list`, `events_count`, `events_get`   | `events_insert`, `events_replace`, `events_heartbeat`, `events_delete`, `events_delete_many`                |
+| Settings | `settings_list`, `settings_get`               | `settings_set`                                                                                              |
+| Transfer | `buckets_export`, `export_all`                | `import_buckets`                                                                                            |
+| Server   | `server_info`                                 |                                                                                                             |
+
+## Reaching ActivityWatch
+
+ActivityWatch has no login by default and listens on `localhost` only. It then also
+rejects requests whose `Host` header is not `localhost`.
+
+- **Same machine:** run the container with `network_mode: host` (remove `ports` in
+  `compose.yaml`) and enter `http://localhost:5600` as the ActivityWatch URL.
+  With host networking the server listens on all interfaces, so restrict port
+  3000 with a firewall or reverse proxy.
+- **Another machine:** connect through a VPN or tunnel. Never expose ActivityWatch
+  itself to an untrusted network.
+
+Request bodies are limited to 1 MB; import larger exports directly into ActivityWatch.
+Exports are usually too large for an MCP answer, use the REST API for them.
 
 ## Endpoints
 
@@ -67,13 +97,13 @@ the encrypted tokens held by the client; the server has no database.
 ```bash
 curl -X POST https://<your-host>/api/v1/token -H 'Content-Type: application/json' -d '{
   "masterSecret": "...",
-  "scopes": ["<name>:read"],
-  "credentials": { "...": "..." }
+  "scopes": ["activitywatch:read"],
+  "credentials": { "baseUrl": "http://localhost:5600" }
 }'
 ```
 
 Send the result as `Authorization: Bearer <token>`. Credentials can also be sent
-per request as `x-<name>-<field>` headers, which override the token.
+per request as `x-activitywatch-base-url` / `x-activitywatch-api-key` headers, which override the token.
 
 ## Limits
 

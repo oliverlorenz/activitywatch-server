@@ -123,6 +123,7 @@ export default [
     files: ['**/*.test.ts'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
+      '@typescript-eslint/explicit-function-return-type': 'off',
       'no-only-tests/no-only-tests': 'error',
     },
   },

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { demoConfig, demoCredentials, demoService } from '../demo.mocks.js';
+import { findCredentialProblem } from './verify-credentials.js';
 
 const REDIRECT = 'https://client.example.com/callback';
 const VERIFIER = 'a-code-verifier-that-is-long-enough-for-pkce-0123456789';
@@ -147,6 +148,39 @@ describe('OAuth authorization server', () => {
 
     expect(response.status).toBe(status);
     expect(response.text).toContain('class="error"');
+  });
+
+  it.each([
+    [401, 'rejected these credentials'],
+    [500, 'Could not connect'],
+  ])('issues no code if the service answers %i', async (upstream, message) => {
+    app = createApp(
+      {
+        ...demoService,
+        verifyCredentials: () =>
+          Promise.reject(Object.assign(new Error('internal detail'), { status: upstream })),
+      },
+      demoConfig,
+    );
+    const registration = await request(app)
+      .post('/register')
+      .send({ redirect_uris: [REDIRECT] });
+    clientId = (registration.body as { client_id: string }).client_id;
+
+    const response = await submit();
+
+    expect(response.status).toBe(400);
+    expect(response.headers['location']).toBeUndefined();
+    expect(response.text).toContain(message);
+    expect(response.text).not.toContain('internal detail');
+  });
+
+  it('gives up if the service does not answer', async () => {
+    const silent = { ...demoService, verifyCredentials: () => new Promise(() => {}) };
+
+    await expect(findCredentialProblem(silent, demoCredentials, 1)).resolves.toContain(
+      'Could not connect',
+    );
   });
 
   it('exchanges a code once and rotates the refresh token', async () => {

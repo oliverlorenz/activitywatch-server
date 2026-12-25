@@ -34,6 +34,11 @@ export type ServiceDefinition<Credentials extends Record<string, unknown>, Servi
   credentialsSchema: z.ZodType<Credentials>;
   credentialFields: Record<keyof Credentials & string, CredentialField>;
   createService: (credentials: Credentials) => Service;
+  /**
+   * Called before the consent page issues a code. Must fail for wrong credentials, so
+   * call something the upstream service only answers when authenticated.
+   */
+  verifyCredentials: (service: Service) => Promise<unknown>;
   operations: readonly Operation<Service>[];
 };
 

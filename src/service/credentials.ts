@@ -11,5 +11,5 @@ export type Credentials = z.infer<typeof credentialsSchema>;
 
 export const credentialFields: Record<keyof Credentials, CredentialField> = {
   baseUrl: { label: 'ActivityWatch URL, without /api (e.g. http://host:5600)', secret: false },
-  apiKey: { label: 'API key (optional, aw-server-rust only)', secret: true },
+  apiKey: { label: 'API key (required if your server asks for one)', secret: true },
 };

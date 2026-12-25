@@ -9,6 +9,7 @@ import { isAllowedRedirectUri, matchesRedirectUri } from './redirect-uri.js';
 import { ReplayGuard } from './replay-guard.js';
 import { secretsMatch, sha256 } from './secret.js';
 import { secondsFromNow, type TokenCodec } from './token-codec.js';
+import { findCredentialProblem } from './verify-credentials.js';
 
 const CODE_TTL = 60;
 const ACCESS_TTL = 60 * 60;
@@ -280,6 +281,11 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
         message: formatIssues(credentials.error),
         checked,
       });
+      return;
+    }
+    const problem = await findCredentialProblem(definition, credentials.data);
+    if (problem !== undefined) {
+      sendConsentPage(res, request, { status: 400, message: problem, checked });
       return;
     }
 

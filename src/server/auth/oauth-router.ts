@@ -2,12 +2,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { rateLimit, type RateLimitRequestHandler } from 'express-rate-limit';
 import { z } from 'zod';
 import { baseUrl, mcpResourceUrl, type Config } from '../config.js';
-import {
-  availableScopes,
-  formatIssues,
-  isPasswordless,
-  type ServiceDefinition,
-} from '../definition.js';
+import { availableScopes, formatIssues, type ServiceDefinition } from '../definition.js';
 import type { ClientMetadataFetcher, ClientRegistration } from './client-metadata.js';
 import { renderConsentPage, renderErrorPage } from './consent-page.js';
 import { isAllowedRedirectUri, matchesRedirectUri } from './redirect-uri.js';
@@ -85,12 +80,8 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
   const issuer = baseUrl(config);
   const resource = mcpResourceUrl(config);
   const scopesSupported = availableScopes(definition);
-  const passwordless = isPasswordless(definition, config.fixedCredentials);
-  const enterableFields = Object.fromEntries(
-    Object.entries(definition.credentialFields).filter(
-      ([name]) => !Object.hasOwn(config.fixedCredentials, name),
-    ),
-  ) as typeof definition.credentialFields;
+  // Without a free choice of the target, the upstream service can be the only gate.
+  const passwordless = config.allowedTargets.length > 0;
   const form = express.urlencoded({ extended: false, limit: '64kb' });
 
   const resourceMetadata = {
@@ -245,7 +236,7 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
         clientName: request.client.clientName,
         redirectUri: request.redirectUri,
         hidden: request.hidden,
-        credentialFields: enterableFields,
+        credentialFields: definition.credentialFields,
         askPassword: !passwordless,
         scopes: request.scopes,
         checkedScopes:

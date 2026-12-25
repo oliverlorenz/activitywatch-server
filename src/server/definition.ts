@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
 export type Access = 'read' | 'write';
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -26,6 +26,8 @@ export type CredentialField = {
   secret: boolean;
   /** Decides where requests are sent, e.g. a URL or host name. */
   target: boolean;
+  /** Set from ALLOWED_TARGETS: the only values that are accepted. */
+  options?: readonly string[];
 };
 
 /** Everything that differs between two generated servers. */
@@ -118,38 +120,30 @@ export function availableScopes<C extends Record<string, unknown>, S>(
 }
 
 /**
- * Forces the operator's values into every set of credentials, wherever it comes from:
+ * Restricts the target field to the operator's list, wherever the value comes from:
  * consent form, request headers or a token issued earlier.
  */
-export function withFixedCredentials<C extends Record<string, unknown>, S>(
+export function withAllowedTargets<C extends Record<string, unknown>, S>(
   definition: ServiceDefinition<C, S>,
-  fixed: Record<string, string>,
+  allowed: readonly string[],
 ): ServiceDefinition<C, S> {
-  for (const name of Object.keys(fixed)) {
-    const field = (definition.credentialFields as Partial<Record<string, CredentialField>>)[name];
-    if (field === undefined) throw new Error(`FIXED_CREDENTIALS: unknown field "${name}"`);
-    // A secret set by the operator would let every visitor use it.
-    if (field.secret) throw new Error(`FIXED_CREDENTIALS: "${name}" is secret and cannot be fixed`);
-  }
-  if (Object.keys(fixed).length === 0) return definition;
-  return {
-    ...definition,
-    credentialsSchema: z.preprocess(
-      (input) => (typeof input === 'object' && input !== null ? { ...input, ...fixed } : input),
-      definition.credentialsSchema,
-    ),
-  };
-}
-
-/** True if no client can choose where requests go. The upstream then authenticates users. */
-export function isPasswordless<C extends Record<string, unknown>, S>(
-  definition: ServiceDefinition<C, S>,
-  fixed: Record<string, string>,
-): boolean {
+  if (allowed.length === 0) return definition;
   const targets = Object.entries<CredentialField>(definition.credentialFields).filter(
     ([, field]) => field.target,
   );
-  return targets.length > 0 && targets.every(([name]) => Object.hasOwn(fixed, name));
+  const target = targets.at(0);
+  if (target === undefined || targets.length !== 1) {
+    throw new Error('ALLOWED_TARGETS needs a service with exactly one target field');
+  }
+  const [name, field] = target;
+  return {
+    ...definition,
+    credentialFields: { ...definition.credentialFields, [name]: { ...field, options: allowed } },
+    credentialsSchema: definition.credentialsSchema.refine(
+      (credentials) => allowed.includes(String(credentials[name])),
+      { path: [name], message: 'This server is not allowed' },
+    ),
+  };
 }
 
 /** Fails at startup instead of producing a broken REST route or MCP tool. */

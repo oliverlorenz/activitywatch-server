@@ -7,11 +7,7 @@ import { fetchClientMetadata, type ClientMetadataFetcher } from './auth/client-m
 import { createOAuthRouter } from './auth/oauth-router.js';
 import { TokenCodec } from './auth/token-codec.js';
 import { mcpResourceUrl, type Config } from './config.js';
-import {
-  assertValidDefinition,
-  withFixedCredentials,
-  type ServiceDefinition,
-} from './definition.js';
+import { assertValidDefinition, withAllowedTargets, type ServiceDefinition } from './definition.js';
 import { createMcpRequestHandler } from './mcp.js';
 import { createOpenApiSpec } from './openapi.js';
 import { createRestRouter } from './rest-router.js';
@@ -30,7 +26,7 @@ export function createApp<C extends Record<string, unknown>, S>(
   clientMetadataFetcher: ClientMetadataFetcher = fetchClientMetadata,
 ): express.Application {
   assertValidDefinition(definition);
-  const effective = withFixedCredentials(definition, config.fixedCredentials);
+  const effective = withAllowedTargets(definition, config.allowedTargets);
   const codec = new TokenCodec(config.jwtSecret, definition.name, mcpResourceUrl(config));
   const auth = requireAccessToken(codec, config);
   const app = express();

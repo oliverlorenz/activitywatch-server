@@ -69,17 +69,17 @@ system binaries needs another base image.
 | `BASE_PATH`           | Path prefix for all routes, default none                    |
 | `JWT_SECRET`          | Source of the token encryption key                          |
 | `TOKEN_MASTER_SECRET` | Access password on the consent page and for `/api/v1/token` |
-| `FIXED_CREDENTIALS`   | Credential values set by you, as JSON; see below            |
+| `ALLOWED_TARGETS`     | Only these servers can be chosen, comma separated           |
 | `TRUST_PROXY`         | Number of reverse proxies in front of the server            |
 | `PORT`                | Default `3000`                                              |
 
-### Fixed ActivityWatch, no access password
+### Allowed servers, no access password
 
-`FIXED_CREDENTIALS='{"baseUrl":"https://activitywatch.example.com"}'` sets the
-ActivityWatch URL for all clients; it overrides form input, request headers and older
-tokens. The consent page then asks only for the API key, not for an access password.
-This requires an ActivityWatch that checks the key: the login is refused if it also
-accepts a random one. `POST /api/v1/token` still needs `TOKEN_MASTER_SECRET`.
+`ALLOWED_TARGETS=https://one.example.com,https://two.example.com` limits the servers a
+client can connect to; this also applies to request headers and older tokens. The
+consent page offers them as a choice and asks for no access password: whoever holds
+valid credentials of the chosen server may connect. The login is refused if that server
+also accepts a random secret. `POST /api/v1/token` still needs `TOKEN_MASTER_SECRET`.
 
 ### Base path
 

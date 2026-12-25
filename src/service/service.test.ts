@@ -124,6 +124,19 @@ describe('service definition', () => {
       .set('x-activitywatch-base-url', 'http://aw:5600');
 
     expect(response.body).toEqual({ count: 3 });
-    expect(createInstance).toHaveBeenCalledWith({ baseUrl: 'http://aw:5600' });
+    expect(createInstance).toHaveBeenCalledWith({
+      baseUrl: 'http://aw:5600',
+      fetch: expect.any(Function) as typeof fetch,
+    });
+
+    // Redirects must fail: they would leave the list of allowed servers.
+    const [options] = createInstance.mock.lastCall as unknown as [{ fetch: typeof fetch }];
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response());
+    await options.fetch('http://aw:5600/api/0/info', { method: 'GET' });
+    expect(spy).toHaveBeenCalledWith('http://aw:5600/api/0/info', {
+      method: 'GET',
+      redirect: 'error',
+    });
+    spy.mockRestore();
   });
 });

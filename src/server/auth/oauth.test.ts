@@ -225,21 +225,17 @@ describe('OAuth authorization server', () => {
   });
 });
 
-describe('with a fixed target', () => {
-  const fixed = 'https://fixed.example.com';
-  const config = { ...demoConfig, fixedCredentials: { baseUrl: fixed } };
-  const rejected = Object.assign(new Error('no'), { status: 401 });
-  const verified: string[] = [];
+describe('with allowed targets', () => {
+  const allowed = ['https://one.example.com', 'https://two.example.com'];
+  const config = { ...demoConfig, allowedTargets: allowed };
   const checking = {
     ...demoService,
-    createService: (credentials: typeof demoCredentials) => {
-      verified.push(credentials.baseUrl);
-      return Object.assign(demoService.createService(credentials), { key: credentials.apiKey });
-    },
+    createService: (credentials: typeof demoCredentials) =>
+      Object.assign(demoService.createService(credentials), { key: credentials.apiKey }),
     verifyCredentials: (library: object) =>
       (library as { key: string }).key === demoCredentials.apiKey
         ? Promise.resolve()
-        : Promise.reject(rejected),
+        : Promise.reject(Object.assign(new Error('no'), { status: 401 })),
   };
 
   async function login(
@@ -254,36 +250,55 @@ describe('with a fixed target', () => {
     return await request(app)
       .post('/authorize')
       .type('form')
-      .send({ ...authorizeParams(), grant: 'demo:read', ...fields });
+      .send({
+        ...authorizeParams(),
+        grant: 'demo:read',
+        'credential.baseUrl': allowed[1]!,
+        'credential.apiKey': demoCredentials.apiKey,
+        ...fields,
+      });
   }
 
-  it('asks neither for the access password nor for the fixed field', async () => {
+  it('offers the targets as a choice and asks for no access password', async () => {
     await login(checking, {});
 
     const page = await request(app).get('/authorize').query(authorizeParams());
 
     expect(page.text).not.toContain('master_secret');
-    expect(page.text).not.toContain('credential.baseUrl');
-    expect(page.text).toContain('credential.apiKey');
+    expect(page.text).toContain('<select id="baseUrl" name="credential.baseUrl">');
+    expect(page.text).toContain(`<option>${allowed[0]!}</option><option>${allowed[1]!}</option>`);
   });
 
-  it('issues a code for a valid key and ignores another target', async () => {
-    verified.length = 0;
-
-    const response = await login(checking, {
-      'credential.apiKey': demoCredentials.apiKey,
-      'credential.baseUrl': 'https://evil.example.com',
-    });
+  it('issues a code for an allowed target and a valid key', async () => {
+    const response = await login(checking, {});
 
     expect(response.status).toBe(303);
-    expect(new Set(verified)).toEqual(new Set([fixed]));
   });
 
-  it('issues no code for a wrong key', async () => {
-    const response = await login(checking, { 'credential.apiKey': 'wrong' });
+  it.each([
+    [{ 'credential.baseUrl': 'https://evil.example.com' }, 'not allowed'],
+    [{ 'credential.apiKey': 'wrong' }, 'rejected'],
+  ])('issues no code for %o', async (fields, message) => {
+    const response = await login(checking, fields);
 
     expect(response.status).toBe(400);
+    expect(response.text).toContain(message);
     expect(response.headers['location']).toBeUndefined();
+  });
+
+  it('never contacts a target that is not listed', async () => {
+    let contacted = false;
+    const spying = {
+      ...checking,
+      verifyCredentials: (): Promise<void> => {
+        contacted = true;
+        return Promise.resolve();
+      },
+    };
+
+    await login(spying, { 'credential.baseUrl': 'https://evil.example.com' });
+
+    expect(contacted).toBe(false);
   });
 
   it.each([
@@ -296,19 +311,32 @@ describe('with a fixed target', () => {
           : Promise.reject(new Error('network')),
     ],
   ])('issues no code if the service %s', async (_name, verifyCredentials) => {
-    const response = await login(
-      { ...checking, verifyCredentials },
-      { 'credential.apiKey': demoCredentials.apiKey },
-    );
+    const response = await login({ ...checking, verifyCredentials }, {});
 
     expect(response.status).toBe(403);
     expect(response.headers['location']).toBeUndefined();
   });
 
-  it.each([
-    [{ apiKey: 'k' }, 'secret'],
-    [{ other: 'x' }, 'unknown'],
-  ])('refuses to start with fixed %o', (fixedCredentials, message) => {
-    expect(() => createApp(demoService, { ...demoConfig, fixedCredentials })).toThrow(message);
+  it('applies the list to tokens for scripts as well', async () => {
+    app = createApp(demoService, config);
+
+    const response = await request(app)
+      .post('/api/v1/token')
+      .send({
+        masterSecret: config.masterSecret,
+        scopes: ['demo:read'],
+        credentials: { ...demoCredentials, baseUrl: 'https://evil.example.com' },
+      });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuses to start if the service has no single target field', () => {
+    const credentialFields = {
+      ...demoService.credentialFields,
+      baseUrl: { label: 'Base URL', secret: false, target: false },
+    };
+
+    expect(() => createApp({ ...demoService, credentialFields }, config)).toThrow('target field');
   });
 });

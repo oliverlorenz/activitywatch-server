@@ -10,7 +10,7 @@ function escapeHtml(value: string): string {
 }
 
 const STYLE = `body{font-family:system-ui,sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem}
-label{display:block;margin:1rem 0 .25rem}input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:.5rem}
+label{display:block;margin:1rem 0 .25rem}input:not([type=checkbox]),select{width:100%;box-sizing:border-box;padding:.5rem}
 .check{display:flex;gap:.5rem;margin:.5rem 0}button{margin-top:1.5rem;padding:.5rem 1.5rem}
 .error{color:#b00020}code{word-break:break-all}`;
 
@@ -22,6 +22,14 @@ function page(title: string, body: string): string {
 
 export function renderErrorPage(message: string): string {
   return page('Authorization failed', `<h1>Authorization failed</h1><p>${escapeHtml(message)}</p>`);
+}
+
+function credentialInput(name: string, field: CredentialField): string {
+  if (field.options !== undefined) {
+    const choices = field.options.map((value) => `<option>${escapeHtml(value)}</option>`).join('');
+    return `<select id="${name}" name="credential.${name}">${choices}</select>`;
+  }
+  return `<input id="${name}" name="credential.${name}" type="${field.secret ? 'password' : 'text'}" autocomplete="off">`;
 }
 
 export function renderConsentPage(options: {
@@ -42,8 +50,7 @@ export function renderConsentPage(options: {
   const credentials = Object.entries(options.credentialFields)
     .map(
       ([name, field]) =>
-        `<label for="${name}">${escapeHtml(field.label)}</label>` +
-        `<input id="${name}" name="credential.${name}" type="${field.secret ? 'password' : 'text'}" autocomplete="off">`,
+        `<label for="${name}">${escapeHtml(field.label)}</label>` + credentialInput(name, field),
     )
     .join('');
   const scopes = options.scopes

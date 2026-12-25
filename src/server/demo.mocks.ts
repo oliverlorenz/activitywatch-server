@@ -92,7 +92,7 @@ export const demoConfig: Config = {
   jwtSecret: 'test-jwt-secret-0123456789',
   masterSecret: 'test-master-secret-0123456789',
   trustProxy: 0,
-  fixedCredentials: {},
+  allowedTargets: [],
 };
 
 export const demoCredentials: Credentials = { baseUrl: 'https://notes.example.com', apiKey: 'k' };

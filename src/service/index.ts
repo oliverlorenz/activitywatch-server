@@ -10,7 +10,12 @@ export const service: ServiceDefinition<Credentials, ActivityWatchClient> = {
   title: 'ActivityWatch server',
   credentialsSchema,
   credentialFields,
-  createService: (credentials) => ActivityWatchClient.createInstance(credentials),
+  // A redirect could lead anywhere, past the list of allowed servers.
+  createService: (credentials) =>
+    ActivityWatchClient.createInstance({
+      ...credentials,
+      fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+    }),
   // Not /info: ActivityWatch answers that without an API key.
   verifyCredentials: (client) => client.buckets.getBucketsOrFail(),
   operations,

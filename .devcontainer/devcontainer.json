@@ -1,5 +1,5 @@
 {
-  "name": "<REPO_NAME>",
+  "name": "activitywatch-server",
   "image": "mcr.microsoft.com/vscode/devcontainers/typescript-node:26",
   "postCreateCommand": "bash -i -c 'nvm install' && npm install",
   "containerEnv": {

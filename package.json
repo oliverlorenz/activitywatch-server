@@ -1,11 +1,10 @@
 {
-  "name": "@oliverlorenz/<REPO_NAME>",
+  "name": "@oliverlorenz/activitywatch-server",
   "version": "0.0.0-semantically-released",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "bootstrap": "scripts/init-from-template.sh",
     "build": "npm run clean && tsc",
     "check:all": "npm run git-hook:pre-push && npm run git-hook:pre-commit",
     "clean": "del-cli ./dist",
@@ -28,7 +27,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/oliverlorenz/<REPO_NAME>.git"
+    "url": "git+https://github.com/oliverlorenz/activitywatch-server.git"
   },
   "license": "MIT",
   "description": "",

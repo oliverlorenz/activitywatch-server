@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/oliverlorenz/<REPO_NAME>:latest
+    image: ghcr.io/oliverlorenz/activitywatch-server:latest
     env_file: .env
     ports:
       - '127.0.0.1:3000:3000'

@@ -1,16 +1,15 @@
 version: 2
-# Lines marked "server-only" are enabled by the bootstrap in generated repositories.
-#server-only#registries:
-#server-only#  github-packages:
-#server-only#    type: npm-registry
-#server-only#    url: https://npm.pkg.github.com
-#server-only#    # Dependabot secret with a classic PAT (read:packages), needed for private libraries.
-#server-only#    token: ${{secrets.DEPENDABOT_NPM_TOKEN}}
+registries:
+  github-packages:
+    type: npm-registry
+    url: https://npm.pkg.github.com
+    # Dependabot secret with a classic PAT (read:packages), needed for private libraries.
+    token: ${{secrets.DEPENDABOT_NPM_TOKEN}}
 updates:
   - package-ecosystem: npm
     directory: /
-#server-only#    registries:
-#server-only#      - github-packages
+    registries:
+      - github-packages
     schedule:
       interval: weekly
       day: monday

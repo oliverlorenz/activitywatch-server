@@ -1,19 +1,7 @@
 # CLAUDE.md
 
-REST API and MCP server for `@oliverlorenz/<LIB_NAME>`, generated from
+REST API and MCP server for `@oliverlorenz/lib-activitywatch`, generated from
 [oliverlorenz/.lib-server-template](https://github.com/oliverlorenz/.lib-server-template).
-
-<!-- template-bootstrap:remove-start -->
-## Working on the template
-
-`<REPO_NAME>` and `<LIB_NAME>` are replaced by `scripts/replace-template-placeholders.sh`,
-which also removes the template-only files and marked blocks. That list lives only
-in the script. `template-smoke-test.yml` checks the bootstrap on every PR.
-
-`src/service/library.ts` stands in for a real library, so the template builds and
-tests on its own. After changing the template, `scripts/sync-template-issue.sh`
-opens a sync issue in every generated repository.
-<!-- template-bootstrap:remove-end -->
 
 ## Commands
 
@@ -98,7 +86,7 @@ Responses must stay small enough for a model's context window.
 
 Diff the `.d.ts` exports between old and new version (`npm pack` both). For every
 new or changed public method check whether an operation must be added or changed,
-and read the release notes (`gh release view <tag> --repo oliverlorenz/<LIB_NAME>`).
+and read the release notes (`gh release view <tag> --repo oliverlorenz/lib-activitywatch`).
 
 ## Deployment
 
@@ -151,7 +139,7 @@ The PR title becomes the squash commit and drives `semantic-release`:
 | `refactor:`, `docs:`, `chore:`, `ci:`, `test:`, `build:`     | none    |
 
 A release creates a tag and GitHub release and pushes the image to
-`ghcr.io/oliverlorenz/<REPO_NAME>`. Do not edit `version` in `package.json` and do
+`ghcr.io/oliverlorenz/activitywatch-server`. Do not edit `version` in `package.json` and do
 not create a `CHANGELOG.md`.
 
 Required checks on `main`: `CI result` and `Validate PR title`

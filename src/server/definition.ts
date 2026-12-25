@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 
 export type Access = 'read' | 'write';
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -24,6 +24,8 @@ export type CredentialField = {
   label: string;
   /** Renders a password input. */
   secret: boolean;
+  /** Decides where requests are sent, e.g. a URL or host name. */
+  target: boolean;
 };
 
 /** Everything that differs between two generated servers. */
@@ -113,6 +115,41 @@ export function availableScopes<C extends Record<string, unknown>, S>(
   return [
     ...new Set(definition.operations.map((op) => scopeFor(definition.name, op.access))),
   ].sort();
+}
+
+/**
+ * Forces the operator's values into every set of credentials, wherever it comes from:
+ * consent form, request headers or a token issued earlier.
+ */
+export function withFixedCredentials<C extends Record<string, unknown>, S>(
+  definition: ServiceDefinition<C, S>,
+  fixed: Record<string, string>,
+): ServiceDefinition<C, S> {
+  for (const name of Object.keys(fixed)) {
+    const field = (definition.credentialFields as Partial<Record<string, CredentialField>>)[name];
+    if (field === undefined) throw new Error(`FIXED_CREDENTIALS: unknown field "${name}"`);
+    // A secret set by the operator would let every visitor use it.
+    if (field.secret) throw new Error(`FIXED_CREDENTIALS: "${name}" is secret and cannot be fixed`);
+  }
+  if (Object.keys(fixed).length === 0) return definition;
+  return {
+    ...definition,
+    credentialsSchema: z.preprocess(
+      (input) => (typeof input === 'object' && input !== null ? { ...input, ...fixed } : input),
+      definition.credentialsSchema,
+    ),
+  };
+}
+
+/** True if no client can choose where requests go. The upstream then authenticates users. */
+export function isPasswordless<C extends Record<string, unknown>, S>(
+  definition: ServiceDefinition<C, S>,
+  fixed: Record<string, string>,
+): boolean {
+  const targets = Object.entries<CredentialField>(definition.credentialFields).filter(
+    ([, field]) => field.target,
+  );
+  return targets.length > 0 && targets.every(([name]) => Object.hasOwn(fixed, name));
 }
 
 /** Fails at startup instead of producing a broken REST route or MCP tool. */

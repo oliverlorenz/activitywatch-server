@@ -31,6 +31,7 @@ export function renderConsentPage(options: {
   redirectUri: string;
   hidden: Record<string, string>;
   credentialFields: Record<string, CredentialField>;
+  askPassword: boolean;
   scopes: string[];
   checkedScopes: string[];
   error?: string;
@@ -55,15 +56,19 @@ export function renderConsentPage(options: {
   const error =
     options.error === undefined ? '' : `<p class="error">${escapeHtml(options.error)}</p>`;
 
+  const password = options.askPassword
+    ? `<label for="master-secret">Access password of this server</label>
+<input id="master-secret" name="master_secret" type="password" required autocomplete="current-password">
+`
+    : '';
+
   return page(
     `Connect ${options.title}`,
     `<h1>Connect ${escapeHtml(options.title)}</h1>
 <p><strong>${escapeHtml(options.clientName)}</strong> requests access. You will be sent back to
 <code>${escapeHtml(new URL(options.redirectUri).host)}</code>. Continue only if you started this.</p>
 ${error}<form method="post" action="${escapeHtml(options.action)}">${hidden}
-<label for="master-secret">Access password of this server</label>
-<input id="master-secret" name="master_secret" type="password" required autocomplete="current-password">
-${credentials}<fieldset><legend>Permissions</legend>${scopes}</fieldset>
+${password}${credentials}<fieldset><legend>Permissions</legend>${scopes}</fieldset>
 <button type="submit">Allow access</button></form>`,
   );
 }

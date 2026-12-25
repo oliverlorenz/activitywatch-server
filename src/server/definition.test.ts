@@ -39,7 +39,16 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, BASE_PATH: input }).basePath).toBe(expected);
   });
 
+  it('reads FIXED_CREDENTIALS', () => {
+    const value = '{"baseUrl":"https://fixed.example.com"}';
+
+    expect(loadConfig({ ...env, FIXED_CREDENTIALS: value }).fixedCredentials).toEqual({
+      baseUrl: 'https://fixed.example.com',
+    });
+  });
+
   it.each([
+    [{ FIXED_CREDENTIALS: 'nope' }, 'FIXED_CREDENTIALS'],
     [{ BASE_PATH: '/a/:id' }, 'BASE_PATH'],
     [{ BASE_PATH: '/a//b' }, 'BASE_PATH'],
     [{ PUBLIC_URL: 'http://server.example.com' }, 'https'],

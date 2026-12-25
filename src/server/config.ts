@@ -1,3 +1,4 @@
+import { z } from 'zod';
 export type Config = {
   port: number;
   /** Public origin of this server, e.g. `https://example.com`. */
@@ -5,7 +6,12 @@ export type Config = {
   /** Path prefix for every route, e.g. `/nextcloud`. Empty for the root. */
   basePath: string;
   jwtSecret: string;
-  /** Required to issue tokens, both via `POST /api/v1/token` and the OAuth consent page. */
+  /**
+   * Credential values set by the operator. They override whatever a client sends. If they
+   * cover every target field, the consent page asks for no access password.
+   */
+  fixedCredentials: Record<string, string>;
+  /** Required to issue tokens, via `POST /api/v1/token` and, unless passwordless, the consent page. */
   masterSecret: string;
   /** Number of reverse proxies in front of the server. */
   trustProxy: number;
@@ -50,12 +56,24 @@ function parseBasePath(value: string): string {
   return `/${path}`;
 }
 
+function parseFixedCredentials(value: string): Record<string, string> {
+  if (value === '') return {};
+  const schema = z.record(z.string(), z.string().min(1));
+  try {
+    return schema.parse(JSON.parse(value));
+  } catch {
+    // Without the cause: the value may contain something sensitive.
+    throw new Error('FIXED_CREDENTIALS must be a JSON object with non-empty string values');
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     port: Number(env['PORT'] ?? '3000'),
     publicUrl: parsePublicUrl(requireEnv(env, 'PUBLIC_URL')),
     basePath: parseBasePath(env['BASE_PATH'] ?? ''),
     jwtSecret: requireSecret(env, 'JWT_SECRET'),
+    fixedCredentials: parseFixedCredentials(env['FIXED_CREDENTIALS'] ?? ''),
     masterSecret: requireSecret(env, 'TOKEN_MASTER_SECRET'),
     trustProxy: Number(env['TRUST_PROXY'] ?? '0'),
   };

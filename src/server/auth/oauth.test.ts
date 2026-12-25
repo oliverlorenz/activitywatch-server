@@ -224,3 +224,91 @@ describe('OAuth authorization server', () => {
     }
   });
 });
+
+describe('with a fixed target', () => {
+  const fixed = 'https://fixed.example.com';
+  const config = { ...demoConfig, fixedCredentials: { baseUrl: fixed } };
+  const rejected = Object.assign(new Error('no'), { status: 401 });
+  const verified: string[] = [];
+  const checking = {
+    ...demoService,
+    createService: (credentials: typeof demoCredentials) => {
+      verified.push(credentials.baseUrl);
+      return Object.assign(demoService.createService(credentials), { key: credentials.apiKey });
+    },
+    verifyCredentials: (library: object) =>
+      (library as { key: string }).key === demoCredentials.apiKey
+        ? Promise.resolve()
+        : Promise.reject(rejected),
+  };
+
+  async function login(
+    definition: typeof demoService,
+    fields: Record<string, string>,
+  ): Promise<request.Response> {
+    app = createApp(definition, config);
+    const registration = await request(app)
+      .post('/register')
+      .send({ redirect_uris: [REDIRECT] });
+    clientId = (registration.body as { client_id: string }).client_id;
+    return await request(app)
+      .post('/authorize')
+      .type('form')
+      .send({ ...authorizeParams(), grant: 'demo:read', ...fields });
+  }
+
+  it('asks neither for the access password nor for the fixed field', async () => {
+    await login(checking, {});
+
+    const page = await request(app).get('/authorize').query(authorizeParams());
+
+    expect(page.text).not.toContain('master_secret');
+    expect(page.text).not.toContain('credential.baseUrl');
+    expect(page.text).toContain('credential.apiKey');
+  });
+
+  it('issues a code for a valid key and ignores another target', async () => {
+    verified.length = 0;
+
+    const response = await login(checking, {
+      'credential.apiKey': demoCredentials.apiKey,
+      'credential.baseUrl': 'https://evil.example.com',
+    });
+
+    expect(response.status).toBe(303);
+    expect(new Set(verified)).toEqual(new Set([fixed]));
+  });
+
+  it('issues no code for a wrong key', async () => {
+    const response = await login(checking, { 'credential.apiKey': 'wrong' });
+
+    expect(response.status).toBe(400);
+    expect(response.headers['location']).toBeUndefined();
+  });
+
+  it.each([
+    ['accepts every key', (): Promise<void> => Promise.resolve()],
+    [
+      'fails differently for a wrong key',
+      (library: object): Promise<void> =>
+        (library as { key: string }).key === demoCredentials.apiKey
+          ? Promise.resolve()
+          : Promise.reject(new Error('network')),
+    ],
+  ])('issues no code if the service %s', async (_name, verifyCredentials) => {
+    const response = await login(
+      { ...checking, verifyCredentials },
+      { 'credential.apiKey': demoCredentials.apiKey },
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers['location']).toBeUndefined();
+  });
+
+  it.each([
+    [{ apiKey: 'k' }, 'secret'],
+    [{ other: 'x' }, 'unknown'],
+  ])('refuses to start with fixed %o', (fixedCredentials, message) => {
+    expect(() => createApp(demoService, { ...demoConfig, fixedCredentials })).toThrow(message);
+  });
+});

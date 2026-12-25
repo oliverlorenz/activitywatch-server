@@ -89,7 +89,8 @@ Changing `PUBLIC_URL` or `BASE_PATH` invalidates all issued tokens.
 Add `https://<your-host>/mcp` as a remote MCP server, for example
 `claude mcp add --transport http activitywatch-server https://<your-host>/mcp`.
 The client opens the consent page. Enter the access password and the service
-credentials, choose the permissions, done. The credentials are stored only inside
+credentials, choose the permissions, done. The credentials are checked against the
+service first and then stored only inside
 the encrypted tokens held by the client; the server has no database.
 
 ## REST

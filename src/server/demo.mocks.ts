@@ -81,6 +81,7 @@ export const demoService: ServiceDefinition<Credentials, NoteLibrary> = {
     apiKey: { label: 'API key', secret: true },
   },
   createService: (credentials) => new NoteLibrary(credentials),
+  verifyCredentials: (library) => library.list(),
   operations,
 };
 

@@ -11,5 +11,7 @@ export const service: ServiceDefinition<Credentials, ActivityWatchClient> = {
   credentialsSchema,
   credentialFields,
   createService: (credentials) => ActivityWatchClient.createInstance(credentials),
+  // Not /info: ActivityWatch answers that without an API key.
+  verifyCredentials: (client) => client.buckets.getBucketsOrFail(),
   operations,
 };

@@ -1,0 +1,65 @@
+name: Template smoke test
+
+# Template-only: runs the bootstrap on a copy of the template and checks the
+# result. Removed from generated repositories by the bootstrap itself.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: template-smoke-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    name: Bootstrap, build, lint and test
+    if: github.repository == 'oliverlorenz/.lib-server-template'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Configure npm to use GitHub Package Registry
+        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+      - name: Bootstrap with a dummy name
+        run: ./scripts/replace-template-placeholders.sh smoke-test-server lib-smoke-test
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+      - name: Assert no template leftovers
+        run: |
+          failed=0
+          if git grep -n --untracked -e '<REPO_NAME>' -e '<LIB_NAME>' -e 'template-bootstrap' -e 'server-only'; then
+            echo "::error::Placeholders or template-bootstrap markers are left over."
+            failed=1
+          fi
+          for file in \
+            .github/workflows/template-smoke-test.yml \
+            scripts/replace-template-placeholders.sh \
+            scripts/init-from-template.sh \
+            scripts/create-server.sh \
+            scripts/sync-template-issue.sh; do
+            if [ -e "$file" ]; then
+              echo "::error::Template-only file left over: $file"
+              failed=1
+            fi
+          done
+          if grep -q '"bootstrap"' package.json; then
+            echo "::error::The bootstrap npm script is left over."
+            failed=1
+          fi
+          if git diff --summary | grep -q 'mode change'; then
+            echo "::error::File modes changed."
+            git diff --summary | grep 'mode change'
+            failed=1
+          fi
+          npm ci --dry-run --ignore-scripts || failed=1
+          exit "$failed"

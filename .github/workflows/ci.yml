@@ -1,0 +1,223 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      src: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.src }}
+      docs: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.docs }}
+      deps: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.deps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            src:
+              - 'src/**'
+              - '.github/workflows/**'
+              - 'tsconfig.test.json'
+              - '.npmrc'
+              - 'tsconfig.json'
+              - 'Dockerfile'
+              - 'compose.yaml'
+              - 'eslint.config.mjs'
+              - 'vitest.config.ts'
+              - 'knip.json'
+              - '.prettierrc'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.nvmrc'
+            docs:
+              - '*.md'
+              - '.markdown-link-check.json'
+              - '.github/workflows/**'
+              - '.markdownlint.json'
+              - 'package.json'
+              - 'package-lock.json'
+            deps:
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/**'
+              - '.npmrc'
+
+  lint-code:
+    name: lint / ${{ matrix.linter }}
+    needs: changes
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        linter:
+          - eslint
+          - prettier
+          - types
+          - knip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Configure npm to use GitHub Package Registry
+        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+      - run: npm ci
+      - run: npm run lint:${{ matrix.linter }}
+
+  lint-docs:
+    name: lint / ${{ matrix.linter }}
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        linter:
+          - md
+          - links
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Configure npm to use GitHub Package Registry
+        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+      - run: npm ci
+      - run: npm run lint:${{ matrix.linter }}
+
+  test:
+    name: Test
+    needs: [changes, lint-code]
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Configure npm to use GitHub Package Registry
+        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+      - run: npm ci
+      - run: npm test
+
+  audit:
+    name: Security audit
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Configure npm to use GitHub Package Registry
+        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+      - run: npm ci
+      - run: npm run lint:audit
+
+  image:
+    name: Docker image
+    needs: [changes, lint-code]
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build --secret id=npmtoken,env=NPM_TOKEN .
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run it locked down and wait for the health check
+        id: run
+        run: |
+          image="$(docker build -q --secret id=npmtoken,env=NPM_TOKEN .)"
+          docker run -d --name server --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --health-interval=2s \
+            -e PUBLIC_URL=http://localhost:3000 -e BASE_PATH=/smoke \
+            -e JWT_SECRET=ci-only-jwt-secret-0123456789 \
+            -e TOKEN_MASTER_SECRET=ci-only-master-secret-0123456789 \
+            "$image"
+          for _ in $(seq 30); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' server)"
+            [ "$status" = healthy ] && exit 0
+            sleep 1
+          done
+          docker logs server
+          exit 1
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, lint-code, lint-docs, test, audit, image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any required job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  auto-merge:
+    name: Auto-merge Dependabot updates
+    needs: [ci-result]
+    if: >-
+      !cancelled() &&
+      needs.ci-result.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      # Majors only for dev dependencies that CI exercises, not for release tooling.
+      - name: Auto-merge patch, minor and dev dependency major updates
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor' ||
+          (steps.meta.outputs.update-type == 'version-update:semver-major' &&
+          steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.meta.outputs.dependency-type == 'direct:development' &&
+          !contains(steps.meta.outputs.dependency-names, 'semantic-release') &&
+          !contains(steps.meta.outputs.dependency-names, 'conventional-changelog'))
+        # CI already passed, so merge directly. `--auto` only works with branch
+        # protection and covers required checks that are still pending. Retry
+        # because GitHub computes mergeability asynchronously.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge --squash --match-head-commit "$HEAD_SHA" "$PR_URL"; then exit 0; fi
+            if gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,9 @@
+/node_modules
+/coverage
+/dist
+*.tgz
+.env
+.env.*
+!.env.example
+.eslintcache
+temp/

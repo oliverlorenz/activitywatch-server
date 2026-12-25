@@ -1,0 +1,87 @@
+version: 2
+# Lines marked "server-only" are enabled by the bootstrap in generated repositories.
+#server-only#registries:
+#server-only#  github-packages:
+#server-only#    type: npm-registry
+#server-only#    url: https://npm.pkg.github.com
+#server-only#    # Dependabot secret with a classic PAT (read:packages), needed for private libraries.
+#server-only#    token: ${{secrets.DEPENDABOT_NPM_TOKEN}}
+updates:
+  - package-ecosystem: npm
+    directory: /
+#server-only#    registries:
+#server-only#      - github-packages
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
+    ignore:
+      # TypeScript 7 (native Go port) no longer ships the classic compiler API that
+      # @typescript-eslint, typescript-strict-plugin and @arethetypeswrong/cli rely on,
+      # and @typescript-eslint still requires typescript <6.1.0. Remove once
+      # @typescript-eslint/eslint-plugin allows TypeScript 7 in its peerDependencies. See #173.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      eslint:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "@typescript-eslint/*"
+          - "eslint-config-prettier"
+          - "eslint-plugin-*"
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+      typescript:
+        patterns:
+          - "typescript"
+          - "typescript-strict-plugin"
+          - "@types/node"
+      semantic-release:
+        patterns:
+          - "semantic-release"
+          - "@semantic-release/*"
+          - "conventional-changelog-*"
+      dev-tools:
+        patterns:
+          - "husky"
+          - "prettier"
+          - "del-cli"
+          - "globals"
+          - "knip"
+          - "markdownlint-cli2"
+          - "markdown-link-check"
+          - "audit-ci"
+      mcp:
+        patterns:
+          - "@modelcontextprotocol/*"
+      production:
+        dependency-type: production
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "fix"
+      include: "scope"

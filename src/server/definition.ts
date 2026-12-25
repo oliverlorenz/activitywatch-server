@@ -1,0 +1,112 @@
+import type { z } from 'zod';
+
+export type Access = 'read' | 'write';
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+/** One capability of the library. It is exposed as a REST route and as an MCP tool. */
+export type Operation<Service> = {
+  /** MCP tool name, snake_case. */
+  name: string;
+  description: string;
+  method: HttpMethod;
+  /** Express path below `/api/v1`, e.g. `/items/:id`. */
+  path: string;
+  access: Access;
+  input: z.ZodObject;
+  defaultFields: readonly string[];
+  execute: (service: Service, rawInput: unknown) => Promise<object | undefined>;
+};
+
+export type CredentialField = {
+  label: string;
+  /** Renders a password input. */
+  secret: boolean;
+};
+
+/** Everything that differs between two generated servers. */
+export type ServiceDefinition<Credentials extends Record<string, unknown>, Service> = {
+  /** Used as scope prefix and header prefix, e.g. `nextcloud`. */
+  name: string;
+  title: string;
+  credentialsSchema: z.ZodType<Credentials>;
+  credentialFields: Record<keyof Credentials & string, CredentialField>;
+  createService: (credentials: Credentials) => Service;
+  operations: readonly Operation<Service>[];
+};
+
+class InvalidInputError extends Error {
+  public readonly status = 400;
+}
+
+export function formatIssues(error: z.ZodError): string {
+  return error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+}
+
+type ItemOf<Result> = Result extends readonly (infer Item)[] ? Item : Result;
+
+export function defineOperation<
+  Service,
+  Input extends z.ZodObject,
+  Result extends object | undefined,
+>(spec: {
+  name: string;
+  description: string;
+  method: HttpMethod;
+  path: string;
+  access: Access;
+  input: Input;
+  run: (service: Service, input: z.output<Input>) => Promise<Result>;
+  defaultFields: readonly (keyof ItemOf<NonNullable<Result>> & string)[];
+}): Operation<Service> {
+  const { run, ...operation } = spec;
+  return {
+    ...operation,
+    execute: async (service, rawInput): Promise<object | undefined> => {
+      const parsed = spec.input.safeParse(rawInput);
+      if (!parsed.success) throw new InvalidInputError(formatIssues(parsed.error));
+      return await run(service, parsed.data);
+    },
+  };
+}
+
+export function pathParameters(path: string): string[] {
+  return [...path.matchAll(/:(\w+)/g)].map((match) => String(match[1]));
+}
+
+export function scopeFor(serviceName: string, access: Access): string {
+  return `${serviceName}:${access}`;
+}
+
+export function availableScopes<C extends Record<string, unknown>, S>(
+  definition: ServiceDefinition<C, S>,
+): string[] {
+  return [
+    ...new Set(definition.operations.map((op) => scopeFor(definition.name, op.access))),
+  ].sort();
+}
+
+/** Fails at startup instead of producing a broken REST route or MCP tool. */
+export function assertValidDefinition<C extends Record<string, unknown>, S>(
+  definition: ServiceDefinition<C, S>,
+): void {
+  const names = new Set<string>();
+  const routes = new Set<string>();
+  for (const operation of definition.operations) {
+    const route = `${operation.method} ${operation.path}`;
+    if (names.has(operation.name)) throw new Error(`Duplicate operation name: ${operation.name}`);
+    if (routes.has(route)) throw new Error(`Duplicate route: ${route}`);
+    names.add(operation.name);
+    routes.add(route);
+    if (operation.defaultFields.length === 0) {
+      throw new Error(`${operation.name}: defaultFields must not be empty`);
+    }
+    if ('fields' in operation.input.shape) {
+      throw new Error(`${operation.name}: "fields" is a reserved input name`);
+    }
+    for (const parameter of pathParameters(operation.path)) {
+      if (!(parameter in operation.input.shape)) {
+        throw new Error(`${operation.name}: path parameter "${parameter}" is missing in input`);
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    outputs:
+      new_tag: ${{ steps.after.outputs.new_tag }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set NodeJS version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+          npm ci
+
+      # template-bootstrap:remove-start
+      - name: Check for unconfigured template placeholders
+        id: template-check
+        run: |
+          if grep -q '<REPO_NAME>' package.json; then
+            echo "package.json still has <REPO_NAME> placeholders — skipping release. In a repo generated from the template, run scripts/init-from-template.sh and push."
+            echo "is_template=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_template=false" >> "$GITHUB_OUTPUT"
+          fi
+      # template-bootstrap:remove-end
+
+      - name: Get current latest tag
+        id: before
+        run: echo "tag=$(git tag --sort=-version:refname | head -1)" >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        if: steps.template-check.outputs.is_template == 'false' # template-bootstrap:remove-line
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HUSKY: 0
+
+      - name: Check for new release tag
+        id: after
+        env:
+          BEFORE: ${{ steps.before.outputs.tag }}
+        run: |
+          git fetch --tags
+          tag="$(git tag --sort=-version:refname | head -1)"
+          if [ -n "$tag" ] && [ "$tag" != "$BEFORE" ]; then
+            echo "new_tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  docker:
+    name: Build and push Docker image
+    needs: release
+    if: ${{ needs.release.outputs.new_tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.new_tag }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.release.outputs.new_tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.new_tag }}
+            type=raw,value=latest
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          secrets: |
+            npmtoken=${{ secrets.GITHUB_TOKEN }}

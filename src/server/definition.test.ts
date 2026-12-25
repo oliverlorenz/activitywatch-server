@@ -39,6 +39,15 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, BASE_PATH: input }).basePath).toBe(expected);
   });
 
+  it('reads ALLOWED_TARGETS as a comma separated list', () => {
+    const value = ' https://one.example.com, https://two.example.com,';
+
+    expect(loadConfig({ ...env, ALLOWED_TARGETS: value }).allowedTargets).toEqual([
+      'https://one.example.com',
+      'https://two.example.com',
+    ]);
+  });
+
   it.each([
     [{ BASE_PATH: '/a/:id' }, 'BASE_PATH'],
     [{ BASE_PATH: '/a//b' }, 'BASE_PATH'],

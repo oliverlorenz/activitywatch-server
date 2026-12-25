@@ -9,7 +9,7 @@ import { isAllowedRedirectUri, matchesRedirectUri } from './redirect-uri.js';
 import { ReplayGuard } from './replay-guard.js';
 import { secretsMatch, sha256 } from './secret.js';
 import { secondsFromNow, type TokenCodec } from './token-codec.js';
-import { findCredentialProblem } from './verify-credentials.js';
+import { acceptsAnySecret, findCredentialProblem } from './verify-credentials.js';
 
 const CODE_TTL = 60;
 const ACCESS_TTL = 60 * 60;
@@ -80,6 +80,8 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
   const issuer = baseUrl(config);
   const resource = mcpResourceUrl(config);
   const scopesSupported = availableScopes(definition);
+  // Without a free choice of the target, the upstream service can be the only gate.
+  const passwordless = config.allowedTargets.length > 0;
   const form = express.urlencoded({ extended: false, limit: '64kb' });
 
   const resourceMetadata = {
@@ -235,6 +237,7 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
         redirectUri: request.redirectUri,
         hidden: request.hidden,
         credentialFields: definition.credentialFields,
+        askPassword: !passwordless,
         scopes: request.scopes,
         checkedScopes:
           failure?.checked ?? request.scopes.filter((scope) => scope.endsWith(':read')),
@@ -255,7 +258,7 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
 
     const granted: unknown = (req.body as Record<string, unknown>)['grant'];
     const checked = request.scopes.filter((scope) => [granted].flat().includes(scope));
-    if (!secretsMatch(body['master_secret'] ?? '', config.masterSecret)) {
+    if (!passwordless && !secretsMatch(body['master_secret'] ?? '', config.masterSecret)) {
       sendConsentPage(res, request, { status: 401, message: 'Wrong access password.', checked });
       return;
     }
@@ -286,6 +289,15 @@ export function createOAuthRouter<C extends Record<string, unknown>, S>({
     const problem = await findCredentialProblem(definition, credentials.data);
     if (problem !== undefined) {
       sendConsentPage(res, request, { status: 400, message: problem, checked });
+      return;
+    }
+
+    if (passwordless && (await acceptsAnySecret(definition, credentials.data))) {
+      sendConsentPage(res, request, {
+        status: 403,
+        message: 'Login refused: the service does not verify credentials.',
+        checked,
+      });
       return;
     }
 

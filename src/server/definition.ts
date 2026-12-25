@@ -24,6 +24,10 @@ export type CredentialField = {
   label: string;
   /** Renders a password input. */
   secret: boolean;
+  /** Decides where requests are sent, e.g. a URL or host name. */
+  target: boolean;
+  /** Set from ALLOWED_TARGETS: the only values that are accepted. */
+  options?: readonly string[];
 };
 
 /** Everything that differs between two generated servers. */
@@ -113,6 +117,33 @@ export function availableScopes<C extends Record<string, unknown>, S>(
   return [
     ...new Set(definition.operations.map((op) => scopeFor(definition.name, op.access))),
   ].sort();
+}
+
+/**
+ * Restricts the target field to the operator's list, wherever the value comes from:
+ * consent form, request headers or a token issued earlier.
+ */
+export function withAllowedTargets<C extends Record<string, unknown>, S>(
+  definition: ServiceDefinition<C, S>,
+  allowed: readonly string[],
+): ServiceDefinition<C, S> {
+  if (allowed.length === 0) return definition;
+  const targets = Object.entries<CredentialField>(definition.credentialFields).filter(
+    ([, field]) => field.target,
+  );
+  const target = targets.at(0);
+  if (target === undefined || targets.length !== 1) {
+    throw new Error('ALLOWED_TARGETS needs a service with exactly one target field');
+  }
+  const [name, field] = target;
+  return {
+    ...definition,
+    credentialFields: { ...definition.credentialFields, [name]: { ...field, options: allowed } },
+    credentialsSchema: definition.credentialsSchema.refine(
+      (credentials) => allowed.includes(String(credentials[name])),
+      { path: [name], message: 'This server is not allowed' },
+    ),
+  };
 }
 
 /** Fails at startup instead of producing a broken REST route or MCP tool. */

@@ -7,7 +7,7 @@ import { fetchClientMetadata, type ClientMetadataFetcher } from './auth/client-m
 import { createOAuthRouter } from './auth/oauth-router.js';
 import { TokenCodec } from './auth/token-codec.js';
 import { mcpResourceUrl, type Config } from './config.js';
-import { assertValidDefinition, type ServiceDefinition } from './definition.js';
+import { assertValidDefinition, withAllowedTargets, type ServiceDefinition } from './definition.js';
 import { createMcpRequestHandler } from './mcp.js';
 import { createOpenApiSpec } from './openapi.js';
 import { createRestRouter } from './rest-router.js';
@@ -26,6 +26,7 @@ export function createApp<C extends Record<string, unknown>, S>(
   clientMetadataFetcher: ClientMetadataFetcher = fetchClientMetadata,
 ): express.Application {
   assertValidDefinition(definition);
+  const effective = withAllowedTargets(definition, config.allowedTargets);
   const codec = new TokenCodec(config.jwtSecret, definition.name, mcpResourceUrl(config));
   const auth = requireAccessToken(codec, config);
   const app = express();
@@ -42,7 +43,7 @@ export function createApp<C extends Record<string, unknown>, S>(
   app.use(express.json({ limit: '1mb' }));
 
   const oauth = createOAuthRouter({
-    definition,
+    definition: effective,
     config,
     codec,
     fetchClientMetadata: clientMetadataFetcher,
@@ -61,9 +62,9 @@ export function createApp<C extends Record<string, unknown>, S>(
     swaggerUi.setup(createOpenApiSpec(definition, config.basePath)),
   );
   router.use(oauth.endpoints);
-  router.use('/api/v1/token', createTokenRouter(definition, config, codec));
-  router.use('/api/v1', auth, createRestRouter(definition));
-  router.all('/mcp', auth, createMcpRequestHandler(definition));
+  router.use('/api/v1/token', createTokenRouter(effective, config, codec));
+  router.use('/api/v1', auth, createRestRouter(effective));
+  router.all('/mcp', auth, createMcpRequestHandler(effective));
   router.get('/', (_req, res) => {
     res.redirect(302, `${config.basePath}/docs`);
   });

@@ -10,7 +10,7 @@ function escapeHtml(value: string): string {
 }
 
 const STYLE = `body{font-family:system-ui,sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem}
-label{display:block;margin:1rem 0 .25rem}input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:.5rem}
+label{display:block;margin:1rem 0 .25rem}input:not([type=checkbox]),select{width:100%;box-sizing:border-box;padding:.5rem}
 .check{display:flex;gap:.5rem;margin:.5rem 0}button{margin-top:1.5rem;padding:.5rem 1.5rem}
 .error{color:#b00020}code{word-break:break-all}`;
 
@@ -24,6 +24,14 @@ export function renderErrorPage(message: string): string {
   return page('Authorization failed', `<h1>Authorization failed</h1><p>${escapeHtml(message)}</p>`);
 }
 
+function credentialInput(name: string, field: CredentialField): string {
+  if (field.options !== undefined) {
+    const choices = field.options.map((value) => `<option>${escapeHtml(value)}</option>`).join('');
+    return `<select id="${name}" name="credential.${name}">${choices}</select>`;
+  }
+  return `<input id="${name}" name="credential.${name}" type="${field.secret ? 'password' : 'text'}" autocomplete="off">`;
+}
+
 export function renderConsentPage(options: {
   title: string;
   action: string;
@@ -31,6 +39,7 @@ export function renderConsentPage(options: {
   redirectUri: string;
   hidden: Record<string, string>;
   credentialFields: Record<string, CredentialField>;
+  askPassword: boolean;
   scopes: string[];
   checkedScopes: string[];
   error?: string;
@@ -41,8 +50,7 @@ export function renderConsentPage(options: {
   const credentials = Object.entries(options.credentialFields)
     .map(
       ([name, field]) =>
-        `<label for="${name}">${escapeHtml(field.label)}</label>` +
-        `<input id="${name}" name="credential.${name}" type="${field.secret ? 'password' : 'text'}" autocomplete="off">`,
+        `<label for="${name}">${escapeHtml(field.label)}</label>` + credentialInput(name, field),
     )
     .join('');
   const scopes = options.scopes
@@ -55,15 +63,19 @@ export function renderConsentPage(options: {
   const error =
     options.error === undefined ? '' : `<p class="error">${escapeHtml(options.error)}</p>`;
 
+  const password = options.askPassword
+    ? `<label for="master-secret">Access password of this server</label>
+<input id="master-secret" name="master_secret" type="password" required autocomplete="current-password">
+`
+    : '';
+
   return page(
     `Connect ${options.title}`,
     `<h1>Connect ${escapeHtml(options.title)}</h1>
 <p><strong>${escapeHtml(options.clientName)}</strong> requests access. You will be sent back to
 <code>${escapeHtml(new URL(options.redirectUri).host)}</code>. Continue only if you started this.</p>
 ${error}<form method="post" action="${escapeHtml(options.action)}">${hidden}
-<label for="master-secret">Access password of this server</label>
-<input id="master-secret" name="master_secret" type="password" required autocomplete="current-password">
-${credentials}<fieldset><legend>Permissions</legend>${scopes}</fieldset>
+${password}${credentials}<fieldset><legend>Permissions</legend>${scopes}</fieldset>
 <button type="submit">Allow access</button></form>`,
   );
 }

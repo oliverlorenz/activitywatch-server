@@ -5,7 +5,12 @@ export type Config = {
   /** Path prefix for every route, e.g. `/nextcloud`. Empty for the root. */
   basePath: string;
   jwtSecret: string;
-  /** Required to issue tokens, both via `POST /api/v1/token` and the OAuth consent page. */
+  /**
+   * The only servers clients may connect to. If set, the consent page offers them as a
+   * choice and asks for no access password.
+   */
+  allowedTargets: string[];
+  /** Required to issue tokens, via `POST /api/v1/token` and, unless passwordless, the consent page. */
   masterSecret: string;
   /** Number of reverse proxies in front of the server. */
   trustProxy: number;
@@ -50,12 +55,20 @@ function parseBasePath(value: string): string {
   return `/${path}`;
 }
 
+function parseList(value: string): string[] {
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     port: Number(env['PORT'] ?? '3000'),
     publicUrl: parsePublicUrl(requireEnv(env, 'PUBLIC_URL')),
     basePath: parseBasePath(env['BASE_PATH'] ?? ''),
     jwtSecret: requireSecret(env, 'JWT_SECRET'),
+    allowedTargets: parseList(env['ALLOWED_TARGETS'] ?? ''),
     masterSecret: requireSecret(env, 'TOKEN_MASTER_SECRET'),
     trustProxy: Number(env['TRUST_PROXY'] ?? '0'),
   };

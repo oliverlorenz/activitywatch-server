@@ -77,8 +77,8 @@ export const demoService: ServiceDefinition<Credentials, NoteLibrary> = {
   title: 'Demo <server>',
   credentialsSchema: z.strictObject({ baseUrl: z.url(), apiKey: z.string().min(1) }),
   credentialFields: {
-    baseUrl: { label: 'Base URL', secret: false },
-    apiKey: { label: 'API key', secret: true },
+    baseUrl: { label: 'Base URL', secret: false, target: true },
+    apiKey: { label: 'API key', secret: true, target: false },
   },
   createService: (credentials) => new NoteLibrary(credentials),
   verifyCredentials: (library) => library.list(),
@@ -92,6 +92,7 @@ export const demoConfig: Config = {
   jwtSecret: 'test-jwt-secret-0123456789',
   masterSecret: 'test-master-secret-0123456789',
   trustProxy: 0,
+  allowedTargets: [],
 };
 
 export const demoCredentials: Credentials = { baseUrl: 'https://notes.example.com', apiKey: 'k' };

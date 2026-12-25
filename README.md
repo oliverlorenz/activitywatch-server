@@ -69,8 +69,17 @@ system binaries needs another base image.
 | `BASE_PATH`           | Path prefix for all routes, default none                    |
 | `JWT_SECRET`          | Source of the token encryption key                          |
 | `TOKEN_MASTER_SECRET` | Access password on the consent page and for `/api/v1/token` |
+| `ALLOWED_TARGETS`     | Only these servers can be chosen, comma separated           |
 | `TRUST_PROXY`         | Number of reverse proxies in front of the server            |
 | `PORT`                | Default `3000`                                              |
+
+### Allowed servers, no access password
+
+`ALLOWED_TARGETS=https://one.example.com,https://two.example.com` limits the servers a
+client can connect to; this also applies to request headers and older tokens. The
+consent page offers them as a choice and asks for no access password: whoever holds
+valid credentials of the chosen server may connect. The login is refused if that server
+also accepts a random secret. `POST /api/v1/token` still needs `TOKEN_MASTER_SECRET`.
 
 ### Base path
 

@@ -19,12 +19,24 @@ function headerCredentials<C extends Record<string, unknown>, S>(
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
+/** Static segments win over parameters, so `/items/count` is not read as `/items/:id`. */
+function precedence(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => (segment.startsWith(':') ? '1' : '0'))
+    .join('');
+}
+
 export function createRestRouter<C extends Record<string, unknown>, S>(
   definition: ServiceDefinition<C, S>,
 ): Router {
   const router = Router();
 
-  for (const operation of definition.operations) {
+  const operations = [...definition.operations].sort((a, b) =>
+    precedence(a.path).localeCompare(precedence(b.path)),
+  );
+
+  for (const operation of operations) {
     const scope = scopeFor(definition.name, operation.access);
     router[operation.method](operation.path, async (req: Request, res: Response) => {
       const auth = readAuth(res);
@@ -52,7 +64,7 @@ export function createRestRouter<C extends Record<string, unknown>, S>(
         return;
       }
       const selected = selectFields(result, parseFieldsParam(fields), operation.defaultFields);
-      res.json(Array.isArray(selected) ? { items: selected } : selected);
+      res.json(Array.isArray(selected) ? { items: selected as unknown[] } : selected);
     });
   }
 

@@ -1,15 +1,15 @@
 import { z } from 'zod';
 import type { CredentialField } from '../server/definition.js';
 
-// Values arrive as strings from headers and the consent form: use z.coerce for numbers.
 export const credentialsSchema = z.strictObject({
-  baseUrl: z.url(),
-  token: z.string().min(1),
+  baseUrl: z.url({ protocol: /^https?$/ }),
+  /** Only aw-server-rust supports API keys. */
+  apiKey: z.string().min(1).optional(),
 });
 
 export type Credentials = z.infer<typeof credentialsSchema>;
 
 export const credentialFields: Record<keyof Credentials, CredentialField> = {
-  baseUrl: { label: 'Base URL', secret: false },
-  token: { label: 'API token', secret: true },
+  baseUrl: { label: 'ActivityWatch URL, without /api (e.g. http://host:5600)', secret: false },
+  apiKey: { label: 'API key (optional, aw-server-rust only)', secret: true },
 };

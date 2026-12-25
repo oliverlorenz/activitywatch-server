@@ -1,3 +1,5 @@
+import type { DefaultFields } from './definition.js';
+
 function pick(item: object, fields: readonly string[]): Record<string, unknown> {
   const source = item as Record<string, unknown>;
   return Object.fromEntries(
@@ -14,12 +16,22 @@ export function parseFieldsParam(value: unknown): string[] | undefined {
   return fields.length > 0 ? fields : undefined;
 }
 
+/** Returns undefined if the result is to be passed on unchanged. */
+function chooseKeys(
+  fields: readonly string[] | undefined,
+  defaultFields: DefaultFields,
+): readonly string[] | undefined {
+  if (fields !== undefined && fields.length > 0) return fields;
+  return defaultFields === '*' ? undefined : defaultFields;
+}
+
 export function selectFields(
   result: object,
   fields: readonly string[] | undefined,
-  defaultFields: readonly string[],
-): Record<string, unknown> | Record<string, unknown>[] {
-  const keys = fields !== undefined && fields.length > 0 ? fields : defaultFields;
+  defaultFields: DefaultFields,
+): object {
+  const keys = chooseKeys(fields, defaultFields);
+  if (keys === undefined) return result;
   return Array.isArray(result)
     ? (result as object[]).map((item) => pick(item, keys))
     : pick(result, keys);
@@ -32,15 +44,19 @@ function toCell(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Lists become TSV with a header row, single objects compact JSON. */
+/** Lists become TSV with a header row, single objects and free shapes compact JSON. */
 export function toToolText(
   result: object,
   fields: readonly string[] | undefined,
-  defaultFields: readonly string[],
+  defaultFields: DefaultFields,
 ): string {
-  const selected = selectFields(result, fields, defaultFields);
-  if (!Array.isArray(selected)) return JSON.stringify(selected);
-  const keys = fields !== undefined && fields.length > 0 ? fields : defaultFields;
-  const rows = selected.map((item) => keys.map((key) => toCell(item[key])).join('\t'));
+  const keys = chooseKeys(fields, defaultFields);
+  if (keys === undefined || !Array.isArray(result)) {
+    return JSON.stringify(selectFields(result, fields, defaultFields));
+  }
+  const rows = (result as object[]).map((item) => {
+    const picked = pick(item, keys);
+    return keys.map((key) => toCell(picked[key])).join('\t');
+  });
   return [keys.join('\t'), ...rows].join('\n');
 }

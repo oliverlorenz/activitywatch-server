@@ -83,6 +83,28 @@ describe('REST API', () => {
     expect(broken.headers['www-authenticate']).toContain('invalid_token');
   });
 
+  it('returns a free-form result unchanged and prefers the static route', async () => {
+    const response = await request(app)
+      .get('/api/v1/notes/dump')
+      .set('Authorization', await token());
+
+    expect(response.body).toEqual({ blob: 'x', nested: { a: 1 } });
+  });
+
+  it.each([
+    [400, 400],
+    [409, 409],
+    [401, 502],
+    [500, 502],
+  ])('maps an upstream %i to %i', async (upstream, status) => {
+    const response = await request(app)
+      .get(`/api/v1/notes/dump?fail=${String(upstream)}`)
+      .set('Authorization', await token());
+
+    expect(response.status).toBe(status);
+    expect(response.body).toEqual({ error: 'upstream' });
+  });
+
   it('enforces scopes', async () => {
     const response = await request(app)
       .put('/api/v1/notes/1')
